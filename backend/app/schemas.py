@@ -259,6 +259,7 @@ class ArticleListItem(BaseModel):
     status: str
     theme_id: int | None = None
     theme_title: str | None = None
+    author_id: int | None = None
     author_name: str | None = None
     locale: str = "zh"
     excerpt: str = ""

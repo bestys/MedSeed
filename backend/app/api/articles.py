@@ -142,6 +142,7 @@ def serialize_list_item(article: Article, locale: str = "zh", viewer: User | Non
         status=article.status,
         theme_id=article.theme_id,
         theme_title=article.theme.title if article.theme else None,
+        author_id=article.author_id,
         author_name=article.author.display_name if article.author else None,
         locale=locale or "zh",
         excerpt=excerpt(body),
