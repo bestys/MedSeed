@@ -6,7 +6,7 @@ from app.api.articles import excerpt, localized_fields
 from app.database import get_db
 from app.deps import get_current_user, get_current_user_optional, require_roles
 from app.models import Article, SearchHistory, SearchLog, Theme, User
-from app.schemas import SearchHistoryItem, SearchResponse, SearchResultItem, UnmetItem
+from app.schemas import HotSearchItem, SearchHistoryItem, SearchResponse, SearchResultItem, UnmetItem
 from app.api.themes import find_theme_for_query, serialize_theme
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -115,6 +115,21 @@ def search_articles(
         related_themes=[serialize_theme(theme) for theme in related],
         unmet_count=unmet_count,
     )
+
+
+@router.get("/hot", response_model=list[HotSearchItem])
+def hot_searches(
+    limit: int = Query(8, ge=1, le=12),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(SearchLog.query, func.count(SearchLog.id))
+        .group_by(SearchLog.query)
+        .order_by(func.count(SearchLog.id).desc(), SearchLog.query.asc())
+        .limit(limit)
+        .all()
+    )
+    return [HotSearchItem(query=query, count=count) for query, count in rows]
 
 
 @router.get("/history", response_model=list[SearchHistoryItem])

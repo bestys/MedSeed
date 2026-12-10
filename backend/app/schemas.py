@@ -314,6 +314,11 @@ class SearchHistoryItem(BaseModel):
     created_at: datetime
 
 
+class HotSearchItem(BaseModel):
+    query: str
+    count: int
+
+
 class ThemeOut(BaseModel):
     id: int
     title: str

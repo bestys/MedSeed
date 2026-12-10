@@ -382,6 +382,42 @@ def test_logged_in_search_history(client: TestClient):
     assert client.get("/api/search/history").status_code == 401
 
 
+def test_hot_search_counts_real_queries(client: TestClient):
+    from sqlalchemy import func
+
+    from app.database import SessionLocal
+    from app.models import SearchLog
+
+    query = f"热门词{uuid.uuid4().hex[:8]}"
+    searched = client.get("/api/search", params={"q": query})
+    assert searched.status_code == 200, searched.text
+    too_small = client.get("/api/search/hot", params={"limit": 0})
+    assert too_small.status_code == 422
+    hot = client.get("/api/search/hot", params={"limit": 8})
+    assert hot.status_code == 200, hot.text
+    items = hot.json()
+    assert items
+    assert items == sorted(items, key=lambda item: (-item["count"], item["query"]))
+    db = SessionLocal()
+    try:
+        rows = (
+            db.query(SearchLog.query, func.count(SearchLog.id))
+            .group_by(SearchLog.query)
+            .order_by(func.count(SearchLog.id).desc(), SearchLog.query.asc())
+            .limit(8)
+            .all()
+        )
+        assert [(item["query"], item["count"]) for item in items] == [(text, count) for text, count in rows]
+        counted = (
+            db.query(func.count(SearchLog.id)).filter(SearchLog.query == query).scalar()
+        )
+        assert counted == 1
+        db.query(SearchLog).filter(SearchLog.query == query).delete(synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()
+
+
 def test_non_reviewer_cannot_approve(client: TestClient):
     headers = login(client, "demo")
     articles = client.get("/api/articles").json()
@@ -485,7 +521,12 @@ def test_article_view_counts_once_per_session(client: TestClient):
 
 
 def test_session_heartbeat_logout_and_activity(client: TestClient):
-    headers = login(client, "demo")
+    logged_in = client.post(
+        "/api/auth/login", json={"username": "demo", "password": SEED_PASSWORD}
+    )
+    assert logged_in.status_code == 200, logged_in.text
+    headers = {"Authorization": f"Bearer {logged_in.json()['access_token']}"}
+    session_id = logged_in.json()["session_id"]
     heartbeat = client.post("/api/auth/heartbeat", headers=headers)
     assert heartbeat.status_code == 200
     assert heartbeat.json()["expired"] is False
@@ -493,17 +534,13 @@ def test_session_heartbeat_logout_and_activity(client: TestClient):
     viewed = client.post(f"/api/articles/{article_id}/view", headers=headers)
     assert viewed.json()["counted"] is True
     admin = login(client, "admin")
-    sessions = client.get("/api/admin/sessions", headers=admin)
-    assert sessions.status_code == 200
-    demo_sessions = [row for row in sessions.json() if row["username"] == "demo"]
-    assert demo_sessions
-    detail = client.get(f"/api/admin/sessions/{demo_sessions[0]['id']}", headers=admin)
+    detail = client.get(f"/api/admin/sessions/{session_id}", headers=admin)
     assert detail.status_code == 200
     assert detail.json()["article_view_count"] >= 1
     assert any(item["article_id"] == article_id for item in detail.json()["views"])
     closed = client.post("/api/auth/logout", headers=headers)
     assert closed.status_code == 200
-    after = client.get(f"/api/admin/sessions/{demo_sessions[0]['id']}", headers=admin).json()
+    after = client.get(f"/api/admin/sessions/{session_id}", headers=admin).json()
     assert after["ended_reason"] == "logout"
 
 
