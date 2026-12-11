@@ -9,6 +9,7 @@
           <th>主题</th>
           <th>状态</th>
           <th>多语审批</th>
+          <th>下架记录</th>
           <th></th>
         </tr>
       </thead>
@@ -19,6 +20,7 @@
           <td>{{ item.theme_title || '-' }}</td>
           <td>{{ statusLabel(item.status) }}</td>
           <td>{{ translationSummary(item) }}</td>
+          <td>{{ withdrawLabel(item) }}</td>
           <td class="actions">
             <router-link class="btn" :to="`/articles/${item.id}`">查看</router-link>
             <router-link v-if="canEdit(item)" class="btn" :to="`/articles/${item.id}/edit`">编辑</router-link>
@@ -72,6 +74,12 @@ function canReview(item) {
 
 function canWithdraw(item) {
   return auth.isAdmin && item.status === 'published'
+}
+
+function withdrawLabel(item) {
+  if (item.status !== 'withdrawn') return '-'
+  const when = item.withdrawn_at ? new Date(item.withdrawn_at).toLocaleString() : ''
+  return [item.withdrawn_by_name || '未知', when, item.withdraw_reason].filter(Boolean).join(' · ')
 }
 
 async function load() {

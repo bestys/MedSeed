@@ -13,6 +13,11 @@
         </button>
       </div>
       <p class="disclaimer">本内容用于药学科普，不能替代执业药师或医师的个性化指导。</p>
+      <div v-if="article.status === 'withdrawn'" class="banner">
+        本文已下架。{{ article.withdrawn_by_name || '管理员' }}
+        <span v-if="withdrawnAt">于 {{ withdrawnAt }}</span>
+        下架<span v-if="article.withdraw_reason">：{{ article.withdraw_reason }}</span>
+      </div>
       <div v-if="rejectedLocale" class="banner">该语种译文未通过审批</div>
       <div v-else-if="pendingLocale" class="banner info">
         {{ pendingText }}
@@ -47,6 +52,10 @@ const locale = ref(route.query.locale || 'zh')
 let pollTimer = 0
 
 const rejectedLocale = computed(() => locale.value !== 'zh' && article.value?.translation_status === 'rejected')
+const withdrawnAt = computed(() => {
+  if (!article.value?.withdrawn_at) return ''
+  return new Date(article.value.withdrawn_at).toLocaleString()
+})
 const pendingLocale = computed(() => {
   const status = article.value?.translation_status
   return locale.value !== 'zh' && ['translating', 'missing', 'failed'].includes(status)

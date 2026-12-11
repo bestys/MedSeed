@@ -154,6 +154,7 @@ class Article(Base):
 
     theme: Mapped["Theme | None"] = relationship(back_populates="articles")
     author: Mapped["User"] = relationship(back_populates="articles", foreign_keys=[author_id])
+    withdrawn_by: Mapped["User | None"] = relationship(foreign_keys=[withdrawn_by_id])
     translations: Mapped[list["ArticleTranslation"]] = relationship(
         back_populates="article", cascade="all, delete-orphan"
     )

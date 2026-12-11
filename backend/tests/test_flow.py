@@ -1,5 +1,6 @@
 import asyncio
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -284,12 +285,27 @@ def test_publish_waits_for_medical_review(client: TestClient):
     headers = login(client, "zhangyaoshi")
     title = f"测试发布{uuid.uuid4().hex[:6]}"
     article_id = _create_draft(client, headers, title)
+    reader_publish = client.post(f"/api/articles/{article_id}/publish", headers=reader)
+    assert reader_publish.status_code == 403
+    reader_edit = client.put(
+        f"/api/articles/{article_id}",
+        headers=reader,
+        json={"title": "读者改标题"},
+    )
+    assert reader_edit.status_code == 403
+    themes = client.get("/api/themes", headers=headers).json()
+    theme_id = themes[0]["id"]
+    assert client.post(f"/api/themes/{theme_id}/claim", headers=reader).status_code == 403
+    assert client.post(f"/api/themes/{theme_id}/start-creation", headers=reader).status_code == 403
+
     published = client.post(f"/api/articles/{article_id}/publish", headers=headers)
     assert published.status_code == 200, published.text
     assert published.json()["status"] == "pending_medical"
     assert published.json()["translations"] == []
     assert all(item["id"] != article_id for item in client.get("/api/articles").json())
     assert client.get(f"/api/articles/{article_id}").status_code == 404
+    hidden_search = client.get("/api/search", params={"q": title}).json()
+    assert hidden_search["has_results"] is False
     self_review = client.post(
         f"/api/articles/{article_id}/medical-review",
         headers=headers,
@@ -314,6 +330,12 @@ def test_medical_reject_withdraw_and_hidden_translation(client: TestClient):
     rejected_id = _create_draft(client, headers, rejected_title)
     client.post(f"/api/articles/{rejected_id}/publish", headers=headers)
     admin = login(client, "admin")
+    empty_reject = client.post(
+        f"/api/articles/{rejected_id}/medical-review",
+        headers=admin,
+        json={"action": "reject", "comment": "  "},
+    )
+    assert empty_reject.status_code == 400
     rejected = client.post(
         f"/api/articles/{rejected_id}/medical-review",
         headers=admin,
@@ -336,11 +358,26 @@ def test_medical_reject_withdraw_and_hidden_translation(client: TestClient):
     assert hidden.status_code == 200, hidden.text
     public = client.get(f"/api/articles/{article_id}", params={"locale": "en"}).json()
     assert public["translation_status"] == "rejected"
+    assert public["title"] == ""
     assert public["body"] == ""
     english = next(item for item in public["translations"] if item["locale"] == "en")
+    assert english["title"] == ""
     assert english["body"] == ""
     author_view = client.get(f"/api/articles/{article_id}", params={"locale": "en"}, headers=headers).json()
     assert author_view["body"]
+
+    pharmacist_withdraw = client.post(
+        f"/api/articles/{article_id}/withdraw",
+        headers=headers,
+        json={"reason": "药师不能下架"},
+    )
+    assert pharmacist_withdraw.status_code == 403
+    blank_reason = client.post(
+        f"/api/articles/{article_id}/withdraw",
+        headers=admin,
+        json={"reason": "   "},
+    )
+    assert blank_reason.status_code == 400
 
     withdrawn = client.post(
         f"/api/articles/{article_id}/withdraw",
@@ -350,10 +387,21 @@ def test_medical_reject_withdraw_and_hidden_translation(client: TestClient):
     assert withdrawn.status_code == 200, withdrawn.text
     assert withdrawn.json()["status"] == "withdrawn"
     assert withdrawn.json()["withdraw_reason"] == "内容需要修订"
+    assert withdrawn.json()["withdrawn_at"]
+    admin_name = client.get("/api/auth/me", headers=admin).json()["display_name"]
+    assert withdrawn.json()["withdrawn_by_name"] == admin_name
     assert client.get(f"/api/articles/{article_id}").status_code == 404
     assert client.get("/api/search", params={"q": title}).json()["has_results"] is False
     kept = client.get(f"/api/articles/{article_id}", headers=admin).json()
     assert kept["status"] == "withdrawn"
+    assert kept["withdrawn_by_name"] == admin_name
+    assert kept["withdraw_reason"] == "内容需要修订"
+    listed = client.get("/api/articles", params={"include_all": True}, headers=admin).json()
+    row = next(item for item in listed if item["id"] == article_id)
+    assert row["status"] == "withdrawn"
+    assert row["withdrawn_by_name"] == admin_name
+    assert row["withdraw_reason"] == "内容需要修订"
+    assert row["withdrawn_at"]
     client.delete(f"/api/articles/{article_id}", headers=headers)
     from app.database import SessionLocal
     from app.models import SearchLog
@@ -364,6 +412,27 @@ def test_medical_reject_withdraw_and_hidden_translation(client: TestClient):
         db.commit()
     finally:
         db.close()
+
+
+def test_homepage_disclaimer_and_author_gate():
+    root = Path(__file__).resolve().parents[2]
+    home = (root / "src/views/home/HomePage.vue").read_text(encoding="utf-8")
+    for banned in ("药物相互作用", "科普视频", "附近药店", "高血压药副作用", "胃药饭前吃还是饭后吃"):
+        assert banned not in home
+    assert "/api/search/hot" in home
+    assert "/api/search/history" in home
+    assert "medication_guide" in home
+    detail = (root / "src/views/article/ArticleDetailPage.vue").read_text(encoding="utf-8")
+    assert "本内容用于药学科普，不能替代执业药师或医师的个性化指导。" in detail
+    assert "该语种译文未通过审批" in detail
+    assert "withdrawn_by_name" in detail
+    profile = (root / "src/views/user/ProfilePage.vue").read_text(encoding="utf-8")
+    assert 'v-if="auth.canAuthor"' in profile
+    router = (root / "src/router/index.js").read_text(encoding="utf-8")
+    assert "authorsOnly" in router
+    content = (root / "src/views/admin/ContentPage.vue").read_text(encoding="utf-8")
+    assert "withdrawn_by_name" in content
+    assert "下架记录" in content
 
 
 def test_logged_in_search_history(client: TestClient):

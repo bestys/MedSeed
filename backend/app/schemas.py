@@ -247,6 +247,7 @@ class ArticleOut(BaseModel):
     medical_reviewed_at: datetime | None = None
     withdraw_reason: str = ""
     withdrawn_at: datetime | None = None
+    withdrawn_by_name: str | None = None
     translations: list[TranslationOut] = []
     created_at: datetime
     published_at: datetime | None = None
@@ -267,6 +268,9 @@ class ArticleListItem(BaseModel):
     translation_status: str | None = None
     view_count: int = 0
     published_at: datetime | None = None
+    withdraw_reason: str = ""
+    withdrawn_at: datetime | None = None
+    withdrawn_by_name: str | None = None
 
 
 class ArticleCreate(BaseModel):

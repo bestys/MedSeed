@@ -127,6 +127,7 @@ def serialize_article(
         medical_reviewed_at=article.medical_reviewed_at,
         withdraw_reason=article.withdraw_reason or "",
         withdrawn_at=article.withdrawn_at,
+        withdrawn_by_name=article.withdrawn_by.display_name if article.withdrawn_by else None,
         translations=serialize_translations(article, viewer),
         created_at=article.created_at,
         published_at=article.published_at,
@@ -150,6 +151,9 @@ def serialize_list_item(article: Article, locale: str = "zh", viewer: User | Non
         translation_status=tr_status,
         view_count=article.view_count,
         published_at=article.published_at,
+        withdraw_reason=article.withdraw_reason or "",
+        withdrawn_at=article.withdrawn_at,
+        withdrawn_by_name=article.withdrawn_by.display_name if article.withdrawn_by else None,
     )
 
 
@@ -160,6 +164,7 @@ def load_article(db: Session, article_id: int) -> Article:
             joinedload(Article.translations).joinedload(ArticleTranslation.reviewer),
             joinedload(Article.author),
             joinedload(Article.theme),
+            joinedload(Article.withdrawn_by),
         )
         .filter(Article.id == article_id)
         .first()
@@ -193,6 +198,7 @@ def list_articles(
         joinedload(Article.translations),
         joinedload(Article.author),
         joinedload(Article.theme),
+        joinedload(Article.withdrawn_by),
     )
     if mine:
         if user is None:
@@ -398,9 +404,12 @@ def withdraw_article(
     article = load_article(db, article_id)
     if article.status != "published":
         raise HTTPException(status_code=400, detail="只能下架已发布文章")
+    reason = payload.reason.strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="请填写下架原因")
     article.status = "withdrawn"
     article.withdrawn_by_id = user.id
-    article.withdraw_reason = payload.reason.strip()
+    article.withdraw_reason = reason
     article.withdrawn_at = utcnow()
     db.commit()
     return serialize_article(load_article(db, article.id), viewer=user)
