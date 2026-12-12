@@ -484,21 +484,21 @@ def test_medical_reject_withdraw_and_hidden_translation(client: TestClient):
 
 def test_homepage_disclaimer_and_author_gate():
     root = Path(__file__).resolve().parents[2]
-    home = (root / "src/views/home/HomePage.vue").read_text(encoding="utf-8")
+    home = (root / "frontend/src/views/home/HomePage.vue").read_text(encoding="utf-8")
     for banned in ("药物相互作用", "科普视频", "附近药店", "高血压药副作用", "胃药饭前吃还是饭后吃"):
         assert banned not in home
     assert "/api/search/hot" in home
     assert "/api/search/history" in home
     assert "medication_guide" in home
-    detail = (root / "src/views/article/ArticleDetailPage.vue").read_text(encoding="utf-8")
+    detail = (root / "frontend/src/views/article/ArticleDetailPage.vue").read_text(encoding="utf-8")
     assert "本内容用于药学科普，不能替代执业药师或医师的个性化指导。" in detail
     assert "该语种译文未通过审批" in detail
     assert "withdrawn_by_name" in detail
-    profile = (root / "src/views/user/ProfilePage.vue").read_text(encoding="utf-8")
+    profile = (root / "frontend/src/views/user/ProfilePage.vue").read_text(encoding="utf-8")
     assert 'v-if="auth.canAuthor"' in profile
-    router = (root / "src/router/index.js").read_text(encoding="utf-8")
+    router = (root / "frontend/src/router/index.js").read_text(encoding="utf-8")
     assert "authorsOnly" in router
-    content = (root / "src/views/admin/ContentPage.vue").read_text(encoding="utf-8")
+    content = (root / "frontend/src/views/admin/ContentPage.vue").read_text(encoding="utf-8")
     assert "withdrawn_by_name" in content
     assert "下架记录" in content
 
