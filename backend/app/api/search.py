@@ -5,9 +5,10 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.articles import excerpt, localized_fields
 from app.database import get_db
 from app.deps import get_current_user, get_current_user_optional, require_roles
-from app.models import Article, SearchHistory, SearchLog, Theme, User
+from app.models import Article, DrugAlias, SearchHistory, SearchLog, Theme, User
 from app.schemas import HotSearchItem, SearchHistoryItem, SearchResponse, SearchResultItem, UnmetItem
 from app.api.themes import find_theme_for_query, serialize_theme
+from app.services import search_index
 
 router = APIRouter(prefix="/api/search", tags=["search"])
 
@@ -36,23 +37,61 @@ def remember_search(db: Session, user: User, query: str) -> None:
         db.delete(row)
 
 
+def related_terms(db: Session, query: str) -> set[str]:
+    text = query.strip()
+    folded = text.casefold()
+    grouped: dict[str, set[str]] = {}
+    for row in db.query(DrugAlias).all():
+        grouped.setdefault(row.generic_name, set()).add(row.alias)
+    terms = {text}
+    for generic, aliases in grouped.items():
+        names = {generic, *aliases}
+        if any(name and name.casefold() in folded for name in names):
+            terms.add(generic)
+            terms.update(aliases)
+    return {term for term in terms if term}
+
+
 def match_articles(db: Session, q: str, locale: str, viewer: User | None = None) -> list[Article]:
-    like = f"%{q}%"
+    terms = related_terms(db, q)
     articles = (
         db.query(Article)
         .options(joinedload(Article.translations), joinedload(Article.author), joinedload(Article.theme))
         .filter(Article.status == "published")
+        .order_by(Article.published_at.desc(), Article.id.desc())
         .all()
     )
     matched = []
     for article in articles:
         title, body, _, _ = localized_fields(article, locale, viewer)
-        haystack = f"{article.title} {article.body} {title} {body}"
-        if q.lower() in haystack.lower() or q in article.title or q in article.body:
-            matched.append(article)
-        elif like.strip("%") and (q in title or q in body):
+        haystack = "\n".join(
+            [article.title or "", article.body or "", title or "", body or ""]
+        ).casefold()
+        if any(term.casefold() in haystack for term in terms):
             matched.append(article)
     return matched
+
+
+def articles_from_index(db: Session, query: str) -> list[Article] | None:
+    if not search_index.index_available():
+        return None
+    try:
+        search_index.prepare_index()
+        search_index.reindex_if_needed(db)
+        ids = search_index.search_ids(query)
+    except Exception:
+        search_index.mark_down()
+        return None
+    if not ids:
+        return []
+    rows = (
+        db.query(Article)
+        .options(joinedload(Article.translations), joinedload(Article.author), joinedload(Article.theme))
+        .filter(Article.id.in_(ids), Article.status == "published")
+        .all()
+    )
+    by_id = {article.id: article for article in rows}
+    return [by_id[article_id] for article_id in ids if article_id in by_id]
 
 
 @router.get("", response_model=SearchResponse)
@@ -63,7 +102,13 @@ def search_articles(
     user: User | None = Depends(get_current_user_optional),
 ):
     query = q.strip()
-    articles = match_articles(db, query, locale, user)
+    indexed = articles_from_index(db, query)
+    matched = match_articles(db, query, locale, user)
+    if indexed is None:
+        articles = matched
+    else:
+        seen = {article.id for article in indexed}
+        articles = indexed + [article for article in matched if article.id not in seen]
     results = []
     for article in articles:
         title, body, for_ref, tr_status = localized_fields(article, locale, user)

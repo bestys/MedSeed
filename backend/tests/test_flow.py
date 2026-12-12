@@ -163,6 +163,74 @@ def test_search_aspirin_has_results(client: TestClient):
     assert any("阿司匹林" in item["title"] for item in data["results"])
 
 
+def test_trade_alias_finds_generic_article(client: TestClient):
+    aspirin = client.get("/api/search", params={"q": "拜阿司匹灵"})
+    assert aspirin.status_code == 200, aspirin.text
+    assert any("阿司匹林" in item["title"] for item in aspirin.json()["results"])
+    fever = client.get("/api/search", params={"q": "扑热息痛"})
+    assert any("儿童" in item["title"] for item in fever.json()["results"])
+
+    generic = f"试验药{uuid.uuid4().hex[:6]}"
+    trade = f"商品名{uuid.uuid4().hex[:6]}"
+    from app.database import SessionLocal
+    from app.models import DrugAlias, SearchLog
+
+    db = SessionLocal()
+    try:
+        db.add(DrugAlias(generic_name=generic, alias=trade, kind="trade"))
+        db.commit()
+    finally:
+        db.close()
+
+    headers = login(client, "zhangyaoshi")
+    article_id = _create_draft(client, headers, f"标题{generic}", f"正文只写通用名{generic}。")
+    client.post(f"/api/articles/{article_id}/publish", headers=headers)
+    hidden = client.get("/api/search", params={"q": trade}).json()
+    assert all(item["article_id"] != article_id for item in hidden["results"])
+    _approve_medical(client, article_id)
+    visible = client.get("/api/search", params={"q": trade}).json()
+    assert any(item["article_id"] == article_id for item in visible["results"])
+    admin = login(client, "admin")
+    withdrawn = client.post(
+        f"/api/articles/{article_id}/withdraw",
+        headers=admin,
+        json={"reason": "别名测试下架"},
+    )
+    assert withdrawn.status_code == 200, withdrawn.text
+    after = client.get("/api/search", params={"q": trade}).json()
+    assert all(item["article_id"] != article_id for item in after["results"])
+    client.delete(f"/api/articles/{article_id}", headers=headers)
+
+    db = SessionLocal()
+    try:
+        db.query(DrugAlias).filter(DrugAlias.alias == trade).delete()
+        db.query(SearchLog).filter(SearchLog.query == trade).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_search_uses_index_order_and_falls_back(client: TestClient, monkeypatch):
+    articles = client.get("/api/articles").json()
+    aspirin = [item for item in articles if "阿司匹林" in item["title"]]
+    assert len(aspirin) >= 2
+    ranked = [aspirin[1]["id"], aspirin[0]["id"]]
+    monkeypatch.setattr("app.services.search_index.index_available", lambda: True)
+    monkeypatch.setattr("app.services.search_index.prepare_index", lambda: None)
+    monkeypatch.setattr("app.services.search_index.reindex_if_needed", lambda db: None)
+    monkeypatch.setattr("app.services.search_index.search_ids", lambda query: ranked)
+    ordered = client.get("/api/search", params={"q": "阿司匹林"}).json()
+    assert [item["article_id"] for item in ordered["results"][:2]] == ranked
+
+    def explode(query):
+        raise RuntimeError("meili down")
+
+    monkeypatch.setattr("app.services.search_index.search_ids", explode)
+    fallback = client.get("/api/search", params={"q": "阿司匹林"})
+    assert fallback.status_code == 200
+    assert fallback.json()["has_results"] is True
+
+
 def test_search_unmet_logs_false(client: TestClient):
     query = f"不存在的药{uuid.uuid4().hex[:6]}"
     response = client.get("/api/search", params={"q": query})

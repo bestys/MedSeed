@@ -42,6 +42,7 @@ from app.services.publish import (
     mark_theme_published,
     run_translations,
 )
+from app.services.search_index import sync_article_index
 
 router = APIRouter(prefix="/api/articles", tags=["articles"])
 
@@ -331,6 +332,7 @@ def delete_article(
     db.query(ArticleView).filter(ArticleView.article_id == article_id).delete(synchronize_session=False)
     db.delete(article)
     db.commit()
+    sync_article_index(article_id)
     return {"ok": True, "id": article_id}
 
 
@@ -389,6 +391,7 @@ async def medical_review(
     mark_theme_published(db, article)
     db.commit()
     await run_translations(article.id, db)
+    sync_article_index(article.id)
     return serialize_article(load_article(db, article.id), viewer=user)
 
 
@@ -412,6 +415,7 @@ def withdraw_article(
     article.withdraw_reason = reason
     article.withdrawn_at = utcnow()
     db.commit()
+    sync_article_index(article.id)
     return serialize_article(load_article(db, article.id), viewer=user)
 
 
@@ -434,6 +438,7 @@ async def retry_translation(
     row.error_message = None
     db.commit()
     await run_translations(article.id, db)
+    sync_article_index(article.id)
     return serialize_article(load_article(db, article.id), viewer=user)
 
 
@@ -524,6 +529,7 @@ def _review(
         )
     )
     db.commit()
+    sync_article_index(article.id)
     return serialize_article(load_article(db, article.id), locale, viewer=user)
 
 

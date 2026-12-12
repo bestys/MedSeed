@@ -26,6 +26,8 @@ npm run dev
 
 浏览器打开 `http://localhost:5173`。前端会把 `/api` 代理到 `8000`。
 
+检索使用 Meilisearch v1.58（内置中文分词）。在项目根目录执行 `docker compose up -d` 后，医学审核通过的文章会写入索引，下架时从索引删除。商品名和常见叫法在 `sp_drug_aliases`。本机没启动 Meilisearch 时，搜索退回包含匹配，并仍然能用别名命中通用名。
+
 翻译：`.env` 里 `TRANSLATION_MODE=siliconflow` 并填写 `SILICONFLOW_API_KEY` 后，医学审核通过才会调用硅基流动生成英/藏/彝/羌译文。`TRANSLATION_MODE=stub` 仅用于本地测试占位译文。
 
 ## 案例账号

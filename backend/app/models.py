@@ -28,6 +28,7 @@ ARTICLE_CATEGORIES = (
 THEME_STATUSES = ("unassigned", "in_progress", "published")
 THEME_SOURCES = ("unmet", "hot", "manual", "trend")
 ARTICLE_STATUSES = ("draft", "pending_medical", "published", "withdrawn")
+DRUG_ALIAS_KINDS = ("trade", "common")
 TRANSLATION_STATUSES = (
     "translating",
     "pending_review",
@@ -249,6 +250,16 @@ class ArticleView(Base):
 
     article: Mapped["Article"] = relationship(back_populates="views")
     session: Mapped["UserSession | None"] = relationship(back_populates="views")
+
+
+class DrugAlias(Base):
+    __tablename__ = "sp_drug_aliases"
+    __table_args__ = (UniqueConstraint("generic_name", "alias", name="uq_drug_alias"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    generic_name: Mapped[str] = mapped_column(String(80), index=True)
+    alias: Mapped[str] = mapped_column(String(80), index=True)
+    kind: Mapped[str] = mapped_column(String(16), default="common")
 
 
 class TranslationError(Base):
