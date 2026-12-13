@@ -75,11 +75,14 @@ def reindex_if_needed(db: Session) -> None:
         mark_down()
 
 
-def search_ids(query: str, limit: int = 50) -> list[int]:
+def search_ids(query: str, locale: str = "zh", limit: int = 50) -> list[int]:
+    attributes = ["title", "body", "aliases"]
+    if locale and locale != "zh":
+        attributes.extend([f"title_{locale}", f"body_{locale}"])
     payload = _request(
         "POST",
         f"/indexes/{INDEX_UID}/search",
-        {"q": query, "limit": limit},
+        {"q": query, "limit": limit, "attributesToSearchOn": attributes},
         wait=False,
     )
     ids = []
@@ -175,13 +178,10 @@ def _document(article: Article, aliases: dict[str, list[str]]) -> dict:
         "category": article.category,
     }
     for row in article.translations:
-        if row.status not in ("pending_review", "approved"):
-            continue
-        if not row.title and not row.body:
-            continue
-        doc[f"title_{row.locale}"] = row.title or ""
-        doc[f"body_{row.locale}"] = row.body or ""
-        doc[f"for_reference_{row.locale}"] = row.status != "approved"
+        visible = row.status in ("pending_review", "approved") and (row.title or row.body)
+        doc[f"title_{row.locale}"] = (row.title or "") if visible else ""
+        doc[f"body_{row.locale}"] = (row.body or "") if visible else ""
+        doc[f"for_reference_{row.locale}"] = bool(visible and row.status != "approved")
     return doc
 
 

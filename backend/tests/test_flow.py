@@ -211,24 +211,77 @@ def test_trade_alias_finds_generic_article(client: TestClient):
 
 
 def test_search_uses_index_order_and_falls_back(client: TestClient, monkeypatch):
+    import app.api.search as search_api
+    from app.models import Article
+
+    original_match = search_api.match_articles
     articles = client.get("/api/articles").json()
     aspirin = [item for item in articles if "阿司匹林" in item["title"]]
     assert len(aspirin) >= 2
     ranked = [aspirin[1]["id"], aspirin[0]["id"]]
+    child = next(item for item in articles if "儿童" in item["title"])
+    calls: list[tuple[str, str]] = []
+
+    def fake_search(query, locale="zh", limit=50):
+        calls.append((query, locale))
+        if query == "阿司匹林":
+            return ranked
+        return []
+
+    def extra_scan(db, q, locale, viewer=None):
+        rows = original_match(db, q, locale, viewer)
+        extra = db.get(Article, child["id"])
+        if extra is not None and all(row.id != extra.id for row in rows):
+            rows.append(extra)
+        return rows
+
     monkeypatch.setattr("app.services.search_index.index_available", lambda: True)
     monkeypatch.setattr("app.services.search_index.prepare_index", lambda: None)
     monkeypatch.setattr("app.services.search_index.reindex_if_needed", lambda db: None)
-    monkeypatch.setattr("app.services.search_index.search_ids", lambda query: ranked)
-    ordered = client.get("/api/search", params={"q": "阿司匹林"}).json()
-    assert [item["article_id"] for item in ordered["results"][:2]] == ranked
+    monkeypatch.setattr("app.services.search_index.search_ids", fake_search)
+    monkeypatch.setattr("app.api.search.match_articles", extra_scan)
+    ordered = client.get("/api/search", params={"q": "阿司匹林", "locale": "en"}).json()
+    assert [item["article_id"] for item in ordered["results"]] == ranked
+    assert ("阿司匹林", "en") in calls
 
-    def explode(query):
+    def explode(query, locale="zh", limit=50):
         raise RuntimeError("meili down")
 
     monkeypatch.setattr("app.services.search_index.search_ids", explode)
     fallback = client.get("/api/search", params={"q": "阿司匹林"})
     assert fallback.status_code == 200
     assert fallback.json()["has_results"] is True
+    assert any(item["article_id"] == child["id"] for item in fallback.json()["results"])
+
+
+def test_index_document_marks_reference_and_hides_rejected():
+    from types import SimpleNamespace
+
+    from app.services.search_index import _document
+
+    article = SimpleNamespace(
+        id=1,
+        title="阿司匹林说明",
+        body="正文提到阿司匹林。",
+        category="side_effect",
+        translations=[
+            SimpleNamespace(locale="en", status="pending_review", title="Aspirin", body="English body"),
+            SimpleNamespace(locale="bo", status="approved", title="藏语标题", body="藏语正文"),
+            SimpleNamespace(locale="ii", status="rejected", title="应隐藏", body="驳回正文"),
+            SimpleNamespace(locale="qxs", status="failed", title="失败标题", body="失败正文"),
+        ],
+    )
+    doc = _document(article, {"阿司匹林": ["拜阿司匹灵", "乙酰水杨酸"]})
+    assert "拜阿司匹灵" in doc["aliases"]
+    assert doc["title_en"] == "Aspirin"
+    assert doc["body_en"] == "English body"
+    assert doc["for_reference_en"] is True
+    assert doc["for_reference_bo"] is False
+    assert doc["body_bo"] == "藏语正文"
+    assert doc["title_ii"] == ""
+    assert doc["body_ii"] == ""
+    assert doc["body_qxs"] == ""
+    assert doc["for_reference_ii"] is False
 
 
 def test_search_unmet_logs_false(client: TestClient):

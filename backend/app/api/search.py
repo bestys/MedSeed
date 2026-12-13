@@ -72,13 +72,23 @@ def match_articles(db: Session, q: str, locale: str, viewer: User | None = None)
     return matched
 
 
-def articles_from_index(db: Session, query: str) -> list[Article] | None:
+def articles_from_index(db: Session, query: str, locale: str) -> list[Article] | None:
     if not search_index.index_available():
         return None
     try:
         search_index.prepare_index()
         search_index.reindex_if_needed(db)
-        ids = search_index.search_ids(query)
+        terms = [query]
+        for term in related_terms(db, query):
+            if term not in terms:
+                terms.append(term)
+        ids: list[int] = []
+        seen: set[int] = set()
+        for term in terms:
+            for article_id in search_index.search_ids(term, locale):
+                if article_id not in seen:
+                    seen.add(article_id)
+                    ids.append(article_id)
     except Exception:
         search_index.mark_down()
         return None
@@ -102,13 +112,11 @@ def search_articles(
     user: User | None = Depends(get_current_user_optional),
 ):
     query = q.strip()
-    indexed = articles_from_index(db, query)
-    matched = match_articles(db, query, locale, user)
+    indexed = articles_from_index(db, query, locale)
     if indexed is None:
-        articles = matched
+        articles = match_articles(db, query, locale, user)
     else:
-        seen = {article.id for article in indexed}
-        articles = indexed + [article for article in matched if article.id not in seen]
+        articles = indexed
     results = []
     for article in articles:
         title, body, for_ref, tr_status = localized_fields(article, locale, user)
