@@ -797,18 +797,61 @@ def test_approve_records_errors_and_dashboard_metrics(client: TestClient):
     dashboard = client.get("/api/dashboard/summary", headers=admin)
     assert dashboard.status_code == 200
     body = dashboard.json()
-    assert body["generation"]["sample_size"] >= 1
-    assert body["conversion"]["sample_size"] >= 1
-    assert body["conversion"]["error_types"]
+    assert all(row["model"] != "stub" for row in body["generation"]["by_model_locale"])
+    assert all(row["model"] != "stub" for row in body["conversion"]["by_model_locale"])
     assert isinstance(body["view_trend"], list)
     assert isinstance(body["top_articles"], list)
     client.delete(f"/api/articles/{article_id}", headers=headers)
 
 
-def test_siliconflow_without_key_fails(monkeypatch):
+def test_siliconflow_without_key_fails(client: TestClient, monkeypatch):
+    from app.database import SessionLocal
+    from app.models import SearchLog
     from app.services import translator
 
     monkeypatch.setattr(translator.settings, "translation_mode", "siliconflow")
     monkeypatch.setattr(translator.settings, "siliconflow_api_key", "")
-    with pytest.raises(ValueError, match="SILICONFLOW_API_KEY"):
+    with pytest.raises(ValueError, match="未配置翻译服务"):
         asyncio.run(translator.translate_article("标题", "正文", "en"))
+
+    headers = login(client, "zhangyaoshi")
+    title = f"无密钥{uuid.uuid4().hex[:6]}"
+    article_id = _create_draft(client, headers, title, "没有翻译服务时不应生成假译文。")
+    published = client.post(f"/api/articles/{article_id}/publish", headers=headers)
+    assert published.status_code == 200, published.text
+    approved = _approve_medical(client, article_id)
+    assert approved["status"] == "published"
+    translations = approved["translations"]
+    assert {item["locale"] for item in translations} == {"en", "bo", "ii", "qxs"}
+    for item in translations:
+        assert item["status"] == "failed"
+        assert item["title"] == ""
+        assert item["body"] == ""
+        assert "未配置翻译服务" in (item["error_message"] or "")
+        for prefix in ("[EN]", "[BO]", "[II]", "[QXS]"):
+            assert prefix not in item["title"]
+            assert prefix not in item["body"]
+    found = client.get("/api/search", params={"q": title}).json()
+    assert found["has_results"] is True
+    client.delete(f"/api/articles/{article_id}", headers=headers)
+    db = SessionLocal()
+    try:
+        db.query(SearchLog).filter(SearchLog.query == title).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_dashboard_skips_stub_samples():
+    from types import SimpleNamespace
+
+    from app.api.dashboard import _pick_rows
+
+    stub = SimpleNamespace(mode="stub")
+    real = SimpleNamespace(mode="siliconflow")
+    rows, using_stub = _pick_rows([stub])
+    assert rows == []
+    assert using_stub is True
+    rows, using_stub = _pick_rows([stub, real])
+    assert rows == [real]
+    assert using_stub is False

@@ -28,7 +28,7 @@ npm run dev
 
 检索使用 Meilisearch v1.58（内置中文分词）。在项目根目录执行 `docker compose up -d` 后，搜索按索引相关度返回。医学审核通过后写入中文；某语种待审时写入该语种标题和正文，并标记仅供参考，审批通过后去掉这个标记，驳回后不再索引该语种正文。下架时从索引删除。商品名和常见叫法在 `sp_drug_aliases`。本机没启动 Meilisearch 时，搜索退回包含匹配，并仍然能用别名命中通用名。
 
-翻译：`.env` 里 `TRANSLATION_MODE=siliconflow` 并填写 `SILICONFLOW_API_KEY` 后，医学审核通过才会调用硅基流动生成英/藏/彝/羌译文。`TRANSLATION_MODE=stub` 仅用于本地测试占位译文。
+翻译：`.env` 里 `TRANSLATION_MODE=siliconflow` 并填写 `SILICONFLOW_API_KEY` 后，医学审核通过才会调用硅基流动生成英/藏/彝/羌译文。没有密钥时中文仍可发布，四种译文记为失败，不写入带语言前缀的假正文。`TRANSLATION_MODE=stub` 仅用于本地测试占位译文，看板不把占位样本算进成功率。
 
 ## 案例账号
 
