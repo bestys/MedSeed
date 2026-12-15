@@ -30,6 +30,8 @@ npm run dev
 
 翻译：`.env` 里 `TRANSLATION_MODE=siliconflow` 并填写 `SILICONFLOW_API_KEY` 后，医学审核通过才会调用硅基流动生成英/藏/彝/羌译文。没有密钥时中文仍可发布，四种译文记为失败，不写入带语言前缀的假正文。`TRANSLATION_MODE=stub` 仅用于本地测试占位译文，看板不把占位样本算进成功率。
 
+`APP_ENV=production` 时必须更换登录密钥和数据库口令，用 `CORS_ORIGINS` 填写正式站点域名，并配好 Meilisearch 与硅基流动密钥。缺任何一项，或检索服务未就绪，服务拒绝启动。资质文件只允许管理员下载。
+
 ## 案例账号
 
 密码均为 `Password123`。

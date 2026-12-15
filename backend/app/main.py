@@ -16,12 +16,19 @@ from app.api import (
     translation_errors,
     users,
 )
+from app.config import allowed_origins, is_production, settings, validate_production_settings
 from app.database import Base, SessionLocal, engine, ensure_database, ensure_schema
 from app.seed import ensure_drug_aliases, ensure_locales, seed_if_empty
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    validate_production_settings()
+    if is_production():
+        from app.services.search_index import index_available
+
+        if not index_available():
+            raise RuntimeError("生产配置不能启动：Meilisearch 未就绪")
     ensure_database()
     Base.metadata.create_all(bind=engine)
     ensure_schema()
@@ -41,12 +48,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="四川民族地区药学科普平台", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5174",
-    ],
+    allow_origins=allowed_origins(settings),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

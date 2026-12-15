@@ -855,3 +855,76 @@ def test_dashboard_skips_stub_samples():
     rows, using_stub = _pick_rows([stub, real])
     assert rows == [real]
     assert using_stub is False
+
+
+def test_expired_token_is_rejected(client: TestClient):
+    from datetime import datetime, timedelta
+
+    from jose import jwt
+
+    from app.config import settings
+
+    headers = login(client, "demo")
+    token = headers["Authorization"].split()[1]
+    payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+    payload["exp"] = datetime.utcnow() - timedelta(minutes=1)
+    expired = jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+    response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {expired}"})
+    assert response.status_code == 401
+
+
+def test_credential_file_is_admin_only(client: TestClient):
+    demo = client.get("/api/admin/credentials/1/file", headers=login(client, "demo"))
+    assert demo.status_code == 403
+    reviewer = client.get("/api/admin/credentials/1/file", headers=login(client, "reviewer_en"))
+    assert reviewer.status_code == 403
+    admin = client.get("/api/admin/credentials/1/file", headers=login(client, "admin"))
+    assert admin.status_code != 403
+
+
+def test_production_settings_reject_dev_defaults():
+    from app.config import Settings, validate_production_settings
+
+    broken = Settings(
+        app_env="production",
+        jwt_secret="dev-medical-platform-secret",
+        mysql_password="password",
+        meili_url="",
+        meili_api_key="dev-medseed-meili-key",
+        translation_mode="stub",
+        siliconflow_api_key="",
+        cors_origins="",
+    )
+    try:
+        validate_production_settings(broken)
+    except RuntimeError as exc:
+        message = str(exc)
+    else:
+        raise AssertionError("生产配置应拒绝开发默认值")
+    assert "登录密钥" in message
+    assert "数据库口令" in message
+    assert "Meilisearch" in message
+    assert "翻译配置" in message
+    assert "站点域名" in message
+
+    ready = Settings(
+        app_env="production",
+        jwt_secret="independent-production-jwt-secret",
+        mysql_password="independent-db-password",
+        meili_url="http://meili.internal:7700",
+        meili_api_key="independent-meili-key",
+        translation_mode="siliconflow",
+        siliconflow_api_key="independent-translation-key",
+        cors_origins="https://med.example",
+    )
+    validate_production_settings(ready)
+    assert validate_production_settings(Settings(app_env="development")) is None
+
+
+def test_production_search_does_not_scan_when_index_is_down(client: TestClient, monkeypatch):
+    import app.api.search as search_api
+
+    monkeypatch.setattr(search_api, "is_production", lambda: True)
+    monkeypatch.setattr("app.services.search_index.index_available", lambda: False)
+    response = client.get("/api/search", params={"q": "阿司匹林"})
+    assert response.status_code == 503

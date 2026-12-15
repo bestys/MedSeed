@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.articles import excerpt, localized_fields
+from app.config import is_production
 from app.database import get_db
 from app.deps import get_current_user, get_current_user_optional, require_roles
 from app.models import Article, DrugAlias, SearchHistory, SearchLog, Theme, User
@@ -114,6 +115,8 @@ def search_articles(
     query = q.strip()
     indexed = articles_from_index(db, query, locale)
     if indexed is None:
+        if is_production():
+            raise HTTPException(status_code=503, detail="检索服务不可用")
         articles = match_articles(db, query, locale, user)
     else:
         articles = indexed
