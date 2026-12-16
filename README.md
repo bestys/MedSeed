@@ -20,6 +20,7 @@ cp .env.example .env   # 按需填写 SILICONFLOW_API_KEY
 uvicorn app.main:app --reload --port 8000
 
 # 前端（另开终端）
+cd frontend
 npm install
 npm run dev
 ```

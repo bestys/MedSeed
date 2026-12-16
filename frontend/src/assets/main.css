@@ -1,0 +1,359 @@
+:root {
+  color-scheme: light;
+  --primary-color: #2b7de9;
+  --primary-soft: #e8f2ff;
+  --primary-strong: #1a5fb4;
+  --secondary-color: #2f9e6a;
+  --accent-color: #e2b340;
+  --danger-color: #d64545;
+  --danger-soft: #fff5f5;
+  --text-color: #243447;
+  --text-light: #5b6b7c;
+  --bg-color: #f3f7fb;
+  --surface: #ffffff;
+  --border-color: #d7e3ee;
+  --sidebar-bg: #ffffff;
+  --shadow: 0 8px 24px rgba(36, 86, 140, 0.06);
+  --font-sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --font-serif: "Noto Serif SC", "Songti SC", serif;
+  --btn-radius: 10px;
+  --btn-shadow: 0 1px 2px rgba(36, 86, 140, 0.06);
+  --control-radius: 10px;
+}
+
+.container {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.card {
+  background-color: var(--surface);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border-color);
+  padding: 1.5rem;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 0.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary-strong);
+  cursor: pointer;
+  font: inherit;
+  box-shadow: none;
+  transform: none;
+}
+
+.back-link.is-light {
+  color: #fff;
+}
+
+button:not(.back-link):not(.link):not(.clear-btn):not(.close-btn):not(.search-button):not(.contact-btn):not(.subscribe-btn),
+.btn,
+.primary-btn,
+.action-btn,
+.chart-btn,
+a.btn,
+a.primary,
+a.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.42rem 0.95rem;
+  min-height: 2.15rem;
+  border-radius: var(--btn-radius);
+  border: 1px solid var(--border-color);
+  background: #fff;
+  color: var(--primary-strong);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: var(--btn-shadow);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+button:not(.back-link):not(.link):not(.clear-btn):not(.close-btn):not(.search-button):not(.contact-btn):not(.subscribe-btn):hover:not(:disabled),
+.btn:hover:not(:disabled),
+.primary-btn:hover:not(:disabled),
+.action-btn:hover:not(:disabled),
+.chart-btn:hover:not(:disabled),
+a.btn:hover,
+a.primary:hover,
+a.ghost:hover {
+  background: #f4f9ff;
+  border-color: #b7d3f0;
+  color: #154a96;
+  box-shadow: 0 4px 12px rgba(36, 86, 140, 0.1);
+}
+
+button:not(.back-link):not(.link):not(.clear-btn):not(.close-btn):not(.search-button):not(.contact-btn):not(.subscribe-btn):active:not(:disabled),
+.btn:active:not(:disabled),
+.primary-btn:active:not(:disabled),
+.action-btn:active:not(:disabled),
+.chart-btn:active:not(:disabled),
+a.btn:active,
+a.primary:active,
+a.ghost:active {
+  transform: translateY(1px);
+  box-shadow: var(--btn-shadow);
+}
+
+button.primary,
+button.primary-btn,
+.primary,
+.primary-btn,
+.action-btn.primary,
+.btn.primary,
+.btn-primary,
+a.primary,
+a.primary-btn {
+  background: var(--primary-color);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(43, 125, 233, 0.22);
+}
+
+button.primary:hover:not(:disabled),
+button.primary-btn:hover:not(:disabled),
+.primary:hover:not(:disabled),
+.primary-btn:hover:not(:disabled),
+.action-btn.primary:hover:not(:disabled),
+.btn.primary:hover:not(:disabled),
+.btn-primary:hover:not(:disabled),
+a.primary:hover,
+a.primary-btn:hover {
+  background: var(--primary-strong);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(26, 95, 180, 0.26);
+}
+
+button.danger,
+.danger,
+.action-btn.danger,
+.btn.danger {
+  background: #fff;
+  border-color: #f4c2c2;
+  color: var(--danger-color);
+  box-shadow: none;
+}
+
+button.danger:hover:not(:disabled),
+.danger:hover:not(:disabled),
+.action-btn.danger:hover:not(:disabled),
+.btn.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: #e78989;
+  color: #b42318;
+  box-shadow: 0 4px 12px rgba(214, 69, 69, 0.12);
+}
+
+button.ghost,
+a.ghost,
+.btn-secondary {
+  background: #f7fbff;
+  border-color: #c9def8;
+  color: var(--primary-strong);
+  box-shadow: none;
+}
+
+button.ghost:hover:not(:disabled),
+a.ghost:hover,
+.btn-secondary:hover:not(:disabled) {
+  background: #eaf3ff;
+  border-color: #9ec5ea;
+  color: var(--primary-strong);
+}
+
+button:focus-visible,
+.btn:focus-visible,
+.primary-btn:focus-visible,
+.action-btn:focus-visible,
+.chart-btn:focus-visible,
+a.btn:focus-visible,
+a.primary:focus-visible,
+a.ghost:focus-visible {
+  outline: 2px solid rgba(43, 125, 233, 0.45);
+  outline-offset: 2px;
+}
+
+button:disabled,
+.btn:disabled,
+.primary-btn:disabled,
+.action-btn:disabled,
+.chart-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+  box-shadow: none;
+  filter: none;
+}
+
+button.link,
+.clear-btn {
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  border: none;
+  background: none;
+  color: var(--primary-strong);
+  font: inherit;
+  font-weight: 600;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+button.link:hover,
+.clear-btn:hover {
+  color: #154a96;
+  text-decoration: underline;
+  background: none;
+  box-shadow: none;
+}
+
+.back-link:hover {
+  color: #154a96;
+  filter: none;
+  background: none;
+  box-shadow: none;
+}
+
+.back-link.is-light:hover {
+  color: #fff;
+  opacity: 0.85;
+}
+
+.back-link:active {
+  transform: none;
+  filter: none;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]):not([type="color"]):not(.search-input),
+select,
+textarea {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.48rem 0.85rem;
+  min-height: 2.15rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--control-radius);
+  background: #fff;
+  color: var(--text-color);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  box-shadow: inset 0 1px 2px rgba(36, 86, 140, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+textarea {
+  min-height: 6rem;
+  padding: 0.7rem 0.85rem;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+form > input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(.search-input),
+form > select,
+form > textarea {
+  width: 100%;
+}
+
+select {
+  appearance: none;
+  padding-right: 2.15rem;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%231a5fb4' d='M1.2 1.5 6 6.3 10.8 1.5'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 0.72rem;
+  cursor: pointer;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]):not([type="color"]):not(.search-input):hover,
+select:hover:not(:disabled),
+textarea:hover {
+  border-color: #b7d3f0;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]):not([type="color"]):not(.search-input):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(43, 125, 233, 0.16);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #8aa0b5;
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: #f4f7fb;
+  color: #7b8b9c;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+input[type="file"] {
+  width: 100%;
+  padding: 0.45rem 0.55rem;
+  border: 1px dashed #b7d3f0;
+  border-radius: var(--control-radius);
+  background: #f7fbff;
+  color: var(--text-light);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+input[type="file"]:hover {
+  border-color: var(--primary-color);
+  background: #eef5ff;
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.38rem 0.8rem;
+  border: 1px solid #c9def8;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--primary-strong);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0 0.35rem 0 0;
+  accent-color: var(--primary-color);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
