@@ -289,6 +289,10 @@ def test_search_unmet_logs_false(client: TestClient):
     response = client.get("/api/search", params={"q": query})
     data = response.json()
     assert data["has_results"] is False
+    assert data["unmet_count"] == 1
+    again = client.get("/api/search", params={"q": query}).json()
+    assert again["has_results"] is False
+    assert again["unmet_count"] == 2
     headers = login(client, "admin")
     unmet = client.get("/api/search/unmet", headers=headers)
     assert unmet.status_code == 200
@@ -341,17 +345,17 @@ def test_unmet_query_leaves_search_list_after_theme_created(client: TestClient):
 
 def test_unapproved_translation_is_for_reference(client: TestClient):
     search = client.get("/api/search", params={"q": "阿司匹林", "locale": "bo"})
-    hit = search.json()["results"][0]
-    assert hit["for_reference_only"] is True
+    hit = next(item for item in search.json()["results"] if item["for_reference_only"])
+    assert hit["translation_status"] == "pending_review"
     detail = client.get(f"/api/articles/{hit['article_id']}", params={"locale": "bo"})
     assert detail.json()["for_reference_only"] is True
 
 
 def test_approved_english_not_for_reference(client: TestClient):
-    response = client.get("/api/articles", params={"locale": "en"})
-    hyper = next(item for item in response.json() if "Hypertension" in item["title"] or "高血压" in item["title"])
-    if "Hypertension" in hyper["title"]:
-        assert hyper["for_reference_only"] is False
+    search = client.get("/api/search", params={"q": "阿司匹林", "locale": "en"})
+    english = [item for item in search.json()["results"] if "Aspirin" in item["title"] or "aspirin" in item["title"].lower()]
+    assert english
+    assert all(item["for_reference_only"] is False for item in english)
 
 
 def test_start_creation_binds_theme(client: TestClient):
@@ -439,6 +443,11 @@ def test_publish_waits_for_medical_review(client: TestClient):
     locales = {item["locale"] for item in approved["translations"]}
     assert locales == {"en", "bo", "ii", "qxs"}
     assert all(item["status"] == "pending_review" for item in approved["translations"])
+    defaults = {
+        row["locale"]: row["reviewer_id"]
+        for row in client.get("/api/settings/reviewer-defaults", headers=login(client, "admin")).json()
+    }
+    assert all(item["reviewer_id"] == defaults[item["locale"]] for item in approved["translations"])
     assert all(item["title"] and item["body"] for item in approved["translations"])
     visible = client.get("/api/search", params={"q": title}).json()
     assert visible["has_results"] is True
@@ -554,6 +563,11 @@ def test_homepage_disclaimer_and_author_gate():
     content = (root / "frontend/src/views/admin/ContentPage.vue").read_text(encoding="utf-8")
     assert "withdrawn_by_name" in content
     assert "下架记录" in content
+    results = (root / "frontend/src/views/search/SearchResults.vue").read_text(encoding="utf-8")
+    assert "暂未找到相关内容" in results
+    assert "未满足需求" in results
+    for banned in ("预计1周内上线", "联系药师人工解答", "订阅主题更新通知"):
+        assert banned not in results
 
 
 def test_logged_in_search_history(client: TestClient):
@@ -855,6 +869,47 @@ def test_dashboard_skips_stub_samples():
     rows, using_stub = _pick_rows([stub, real])
     assert rows == [real]
     assert using_stub is False
+
+
+def test_last_admin_and_default_reviewer(client: TestClient):
+    admin = login(client, "admin")
+    me = client.get("/api/auth/me", headers=admin).json()
+    blocked = client.patch(
+        f"/api/admin/users/{me['id']}",
+        headers=admin,
+        json={"is_active": False},
+    )
+    assert blocked.status_code == 400
+    assert "管理员" in blocked.json()["detail"]
+    demoted = client.patch(
+        f"/api/admin/users/{me['id']}",
+        headers=admin,
+        json={"role": "user"},
+    )
+    assert demoted.status_code == 400
+    assert client.get("/api/auth/me", headers=admin).json()["role"] == "admin"
+
+    defaults = client.get("/api/settings/reviewer-defaults", headers=admin)
+    assert defaults.status_code == 200
+    english = next(row for row in defaults.json() if row["locale"] == "en")
+    users = client.get("/api/admin/users", headers=admin).json()
+    reviewer_en = next(row for row in users if row["username"] == "reviewer_en")
+    reviewer_bo = next(row for row in users if row["username"] == "reviewer_bo")
+    assert english["reviewer_id"] == reviewer_en["id"]
+    switched = client.put(
+        "/api/settings/reviewer-defaults/en",
+        headers=admin,
+        json={"reviewer_id": reviewer_bo["id"]},
+    )
+    assert switched.status_code == 200, switched.text
+    assert switched.json()["reviewer_id"] == reviewer_bo["id"]
+    restored = client.put(
+        "/api/settings/reviewer-defaults/en",
+        headers=admin,
+        json={"reviewer_id": reviewer_en["id"]},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["reviewer_id"] == reviewer_en["id"]
 
 
 def test_expired_token_is_rejected(client: TestClient):
